@@ -1,0 +1,10 @@
+/terraform-provider-fs3900
+/fakeswitch
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+*.tfvars
+/fs3900cli
+/fs3900hcl
+/examples/dev.tfrc
