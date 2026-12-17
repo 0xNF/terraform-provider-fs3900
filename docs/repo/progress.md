@@ -551,3 +551,9 @@ VLANs 2000-2002 (apply, empty plan, change, destroy); baseline restored.
   replaced with placeholders (see the note near the top of `AGENTS.md`).
   `examples/dev.tfrc` is now untracked, with a tracked `.example`.
   Earlier entries were rewritten with the same placeholders.
+- Packaging: `.goreleaser.yml`, `terraform-registry-manifest.json`, and
+  workflows `test.yml` (vet, unit tests, tagged-library build, fake e2e)
+  and `release.yml` (GoReleaser on a `v*` tag, GPG-signed checksums).
+  Checked locally: `goreleaser check` and an unsigned snapshot release
+  (13 zips, manifest in the checksum file). The workflows themselves have
+  not run on GitHub yet, and no signing key exists yet.

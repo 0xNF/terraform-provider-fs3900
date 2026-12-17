@@ -252,6 +252,10 @@ examples/basic/             read-only starting point for the real switch
 examples/fake/              exercises every resource; meant for the fake
 examples/dev.tfrc.example   template of the dev override that makes tofu use the local build
 e2e_fake.sh                 tofu apply/update/error/destroy against the fake
+.goreleaser.yml             release build of the provider (zips, checksums, signature)
+terraform-registry-manifest.json   tells registries the plugin protocol version (6)
+.github/workflows/test.yml  vet, unit tests, tagged-library build, e2e against the fake
+.github/workflows/release.yml  runs GoReleaser when a v* tag is pushed
 docs/repo/                  working notes: goals.md, progress.md, problems.md
 ```
 
@@ -289,6 +293,24 @@ Releasing a library change the provider depends on:
 Because of `go.work`, local builds do not notice a forgotten step 2 or 3:
 `GOWORK=off go build ./...` shows what a user of the published provider
 would get. Push tags along with the branch.
+
+## Releasing the provider
+
+Pushing a tag `vX.Y.Z` (no prefix; `libfs3900/...` tags release nothing)
+runs `.github/workflows/release.yml`: GoReleaser builds one zip per OS and
+architecture against the tagged library (`GOWORK=off`), writes the
+`SHA256SUMS` file with the registry manifest in it, signs it with GPG and
+publishes a GitHub release. It needs the repository secrets
+`GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`; registries verify with the matching
+public key. Only the provider binary is released; `fs3900cli`,
+`fs3900hcl` and `fakeswitch` are built from source.
+
+To try the build locally without signing or publishing:
+`GORELEASER_CURRENT_TAG=v0.0.0 GPG_FINGERPRINT=none goreleaser release
+--snapshot --clean --skip=sign,publish` (checked with GoReleaser 2.20.6).
+
+The workflows pin each action to a commit, with the version in a comment;
+update both together.
 
 ## Build and test
 
