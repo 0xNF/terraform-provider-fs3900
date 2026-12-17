@@ -1,0 +1,8 @@
+# Use the locally built provider binary instead of a registry.
+# TF_CLI_CONFIG_FILE=$PWD/examples/dev.tfrc tofu -chdir=examples/<dir> plan   (no "tofu init")
+provider_installation {
+  dev_overrides {
+    "0xNF/fs3900" = "/absolute/path/to/this/repository"
+  }
+  direct {}
+}
