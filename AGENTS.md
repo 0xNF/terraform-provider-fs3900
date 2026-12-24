@@ -1,4 +1,4 @@
-# fs3900_tofu: OpenTofu provider for the FS S3900 switch
+# terraform-provider-fs3900: OpenTofu provider for the FS S3900 switch
 
 `AGENTS.md` is the concept document for this repository.
 
