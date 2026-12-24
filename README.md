@@ -1,3 +1,5 @@
+![FS S3900-24T4S switch, front view](docs/images/fs-s3900-24t4s.png)
+
 This Repo holds a Terraform/OpenTofu provider for interacting with an FS3900 Switch, along with a cli for its operations, mostly independent of the provider.
 
 An FS3900 switch can only really be interacted with either over its Web UI, or over SSH, and they have a very strange OS which requires the use of `expect` and other tools to automate, unless you want to interact with a stateful menu. 
@@ -7,6 +9,11 @@ This repo aims to provide Terraform declarative state handling for this switch.
 It has been tested on a live switch, but some features are not implemented, mostly ones requiring a second switch, a peer device, or requiring the ISP carrier have certain supplied settings. 
 
 This provider is tested against FSOS Operation Code 1.7.7 with Loader 1.4, and Hardware 1.0. A different firmware may print commands differently, and thus behavior may be incongruent. 
+
+## Switch documentation
+
+- [FS S3900 Series Switches Data Sheet](https://resource.fs.com/mall/doc/20221221111729vhxmx9.pdf) (PDF, FS)
+- [FS S3900 series manual](https://www.manualslib.com/guide/3652611/fs-s390o-24t4s-r-s3900-24f4s-r-s3900-48t6s-r-s3900-series-manual.html) (ManualsLib)
 
 ## What is supported
 
