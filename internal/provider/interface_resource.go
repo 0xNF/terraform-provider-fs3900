@@ -148,6 +148,7 @@ func (r *interfaceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
+				Description:   idDescription,
 				PlanModifiers: keepS,
 			},
 			"name": schema.StringAttribute{

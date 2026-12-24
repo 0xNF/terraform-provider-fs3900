@@ -83,6 +83,7 @@ func (r *staticRouteResource) Schema(_ context.Context, _ resource.SchemaRequest
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
+				Description:   idDescription,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"destination": addr("Destination network, e.g. `198.51.100.0`."),
@@ -212,16 +213,19 @@ func (r *vlanInterfaceResource) Schema(_ context.Context, _ resource.SchemaReque
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
+				Description:   idDescription,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"vlan_id": schema.Int64Attribute{
 				Required:      true,
+				Description:   "VLAN id, 1-4094.",
 				Validators:    []validator.Int64{int64validator.Between(1, 4094)},
 				PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()},
 			},
 			"ip_address": schema.StringAttribute{
-				Required:   true,
-				Validators: []validator.String{ipv4Validator{}},
+				Required:    true,
+				Description: "The switch's IPv4 address in the VLAN, e.g. `192.0.2.1`.",
+				Validators:  []validator.String{ipv4Validator{}},
 			},
 			"netmask": schema.StringAttribute{
 				Required:    true,

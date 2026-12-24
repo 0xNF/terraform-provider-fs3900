@@ -7,3 +7,6 @@ package provider
 // AGENTS.md.
 const configOnlyNote = " Checked on the tested firmware only as configuration: the switch accepts, prints and removes these settings. " +
 	"Their effect was not observed."
+
+// Description of the computed `id` attribute most resources carry.
+const idDescription = "Identifier of this resource in the state, set by the provider."

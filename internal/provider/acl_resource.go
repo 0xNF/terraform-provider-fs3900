@@ -74,14 +74,16 @@ func (r *aclResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 			"A change of rules empties the list and refills it in order. Binding a list to a port is not modelled. " +
 			"A `mac` list matches on MAC addresses, e.g. `permit host 00-11-22-aa-bb-55 any` or `deny any any VID 100` " +
 			"(the switch prints `VID` in capitals and addresses with dashes). " +
-			"Import with `standard/NAME`, `extended/NAME` or `mac/NAME`.",
+			"Import with `standard/NAME`, `extended/NAME`, `mac/NAME` or `arp/NAME`.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
+				Description:   idDescription,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"name": schema.StringAttribute{
 				Required:      true,
+				Description:   "Name of the list, one word. The switch prints the names of `arp` lists in lower case.",
 				Validators:    []validator.String{stringvalidator.RegexMatches(oneWordRE, "must be a single word")},
 				PlanModifiers: replace,
 			},
@@ -246,7 +248,7 @@ func (r *aclResource) Delete(ctx context.Context, req resource.DeleteRequest, re
 func (r *aclResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	kind, name, ok := strings.Cut(req.ID, "/")
 	if !ok || (kind != "standard" && kind != "extended" && kind != "mac" && kind != "arp") || !oneWordRE.MatchString(name) {
-		resp.Diagnostics.AddError("Invalid import id", "Expected standard/NAME, extended/NAME or mac/NAME.")
+		resp.Diagnostics.AddError("Invalid import id", "Expected standard/NAME, extended/NAME, mac/NAME or arp/NAME.")
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("name"), name)...)

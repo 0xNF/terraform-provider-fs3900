@@ -250,12 +250,19 @@ cmd/fs3900hcl/              print import blocks and resources for a switch as it
 internal/provider/          provider, resources, data sources
 examples/basic/             read-only starting point for the real switch
 examples/fake/              exercises every resource; meant for the fake
+examples/resources/, examples/data-sources/, examples/provider/
+                            one example per docs page, with its import block
 examples/dev.tfrc.example   template of the dev override that makes tofu use the local build
 e2e_fake.sh                 tofu apply/update/error/destroy against the fake
 .goreleaser.yml             release build of the provider (zips, checksums, signature)
 terraform-registry-manifest.json   tells registries the plugin protocol version (6)
 .github/workflows/test.yml  vet, unit tests, tagged-library build, e2e against the fake
 .github/workflows/release.yml  runs GoReleaser when a v* tag is pushed
+docs/index.md, docs/resources/, docs/data-sources/
+                            registry docs, generated: do not edit by hand
+templates/                  page templates for them, including the sidebar categories
+gen_docs.sh                 regenerates the registry docs
+docs/images/                pictures used by README.md
 docs/repo/                  working notes: goals.md, progress.md, problems.md
 ```
 
@@ -293,6 +300,18 @@ Releasing a library change the provider depends on:
 Because of `go.work`, local builds do not notice a forgotten step 2 or 3:
 `GOWORK=off go build ./...` shows what a user of the published provider
 would get. Push tags along with the branch.
+
+## Registry docs
+
+The OpenTofu registry shows `docs/index.md`, `docs/resources/` and
+`docs/data-sources/` as they are at the release tag. `./gen_docs.sh`
+generates them with `tfplugindocs` from the schema descriptions, `templates/`
+and `examples/`. Run it after changing any of those and commit the result
+before tagging: a published version cannot be corrected.
+
+A new resource needs `examples/resources/<type>/resource.tf`, an
+`import-by-string-id.tf` there if it can be imported, and its name in the
+category list of `templates/resources.md.tmpl`.
 
 ## Releasing the provider
 

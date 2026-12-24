@@ -165,6 +165,7 @@ func (g *globalSettings) Schema(_ context.Context, _ resource.SchemaRequest, res
 	attrs := map[string]schema.Attribute{
 		"id": schema.StringAttribute{
 			Computed:      true,
+			Description:   idDescription,
 			PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 		},
 	}

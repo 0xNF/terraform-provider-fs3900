@@ -1,0 +1,27 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "{{ if eq .Name "fs3900_vlan" "fs3900_interface" "fs3900_port_channel" "fs3900_static_mac" "fs3900_mirror_session" "fs3900_voice_vlan" "fs3900_loopback_detection" "fs3900_lldp" }}VLANs and ports{{ else if eq .Name "fs3900_spanning_tree" "fs3900_mst_configuration" "fs3900_mst_instance" "fs3900_mst_port" }}Spanning tree{{ else if eq .Name "fs3900_igmp_snooping" "fs3900_igmp_snooping_vlan" "fs3900_mld_snooping" "fs3900_mld_snooping_vlan" }}Multicast{{ else if eq .Name "fs3900_acl" "fs3900_dhcp_snooping" "fs3900_arp_inspection" "fs3900_ip_source_binding" "fs3900_ipv6_source_binding" "fs3900_dos_protection" "fs3900_cpu_guard" }}Security{{ else if eq .Name "fs3900_qos_queue_map" }}QoS{{ else if eq .Name "fs3900_vlan_interface" "fs3900_static_route" }}Layer 3{{ else if eq .Name "fs3900_user" "fs3900_management_filter" "fs3900_management_address" "fs3900_services" "fs3900_system" "fs3900_time" "fs3900_dns" }}Management{{ else if eq .Name "fs3900_logging" "fs3900_utilization_alarm" "fs3900_rmon_event" "fs3900_rmon_alarm" "fs3900_rmon_history" "fs3900_rmon_statistics" "fs3900_snmp_community" "fs3900_snmp_trap_target" "fs3900_snmp_view" "fs3900_snmp_group" "fs3900_snmp_user" }}Monitoring{{ else if eq .Name "fs3900_config_lines" "fs3900_save_config" }}Configuration{{ end }}"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+## Example Usage
+{{- range .ExampleFiles }}
+
+{{ tffile . }}
+{{- end }}
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+{{ if .HasImportIDConfig }}
+Use an `import` block, or `tofu import` with the same address and id:
+
+{{ tffile .ImportIDConfigFile }}
+{{- else }}
+This resource cannot be imported.
+{{- end }}

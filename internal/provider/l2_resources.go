@@ -57,6 +57,7 @@ func (r *staticMACResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
+				Description:   idDescription,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"mac": schema.StringAttribute{
@@ -69,6 +70,7 @@ func (r *staticMACResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			"vlan_id": schema.Int64Attribute{
 				Required:      true,
+				Description:   "VLAN the address is in, 1-4094.",
 				Validators:    []validator.Int64{int64validator.Between(1, 4094)},
 				PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()},
 			},
@@ -229,6 +231,7 @@ func (r *mirrorSessionResource) Schema(_ context.Context, _ resource.SchemaReque
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
+				Description:   idDescription,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"session": schema.Int64Attribute{

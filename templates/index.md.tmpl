@@ -1,0 +1,58 @@
+---
+page_title: "{{.ProviderShortName}} Provider"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.ProviderShortName}} Provider
+
+{{ .Description | trimspace }}
+
+## Example Usage
+{{- range .ExampleFiles }}
+
+{{ tffile . }}
+{{- end }}
+
+## Before you start
+
+- **Changes are not saved to flash.** Everything is written to the
+  running-config, and a reboot discards it. That is also the way back if a
+  change cuts off access. Use
+  [`fs3900_save_config`](resources/save_config.md) to save.
+- **A wrong change can lock you out.** The provider refuses to change the
+  address it is connected to, to remove the default route, or to change or
+  delete the account it logs in as. It does not stop you from
+  reconfiguring the port or VLAN your connection runs through.
+- **Unset arguments of ports and switch-wide settings are not managed.** They
+  are read and never written, so adopting a port changes nothing until an
+  argument says so. To clear a value, set it explicitly, for example
+  `description = ""`.
+- **Destroying a port or a switch-wide setting only forgets it.** The switch
+  keeps its configuration.
+- **Some features were only checked as configuration**: the switch accepts,
+  prints and removes the settings, but their effect was not observed. The
+  description of each resource says so where it applies.
+
+## Authentication
+
+The provider logs in over SSH with a password, a private key
+(`private_key` or `private_key_file`) or the SSH agent (`use_ssh_agent`). If
+the agent holds more than a few keys, name the one to use with
+`ssh_agent_identity_file`.
+
+The switch's host key is checked against `~/.ssh/known_hosts`, so connect once
+with `ssh` first, or set `host_key` or `known_hosts_file`.
+
+Prefer the `FS3900_*` environment variables for secrets over writing them in
+the configuration.
+
+## Adopting a switch that is already configured
+
+Most resources can be imported; each page shows the id to use. The
+[repository](https://github.com/0xNF/terraform-provider-fs3900) also has a
+command, `fs3900hcl`, that prints import blocks and matching resources for the
+switch as it is now. It only reads from the switch. Run `tofu plan` on the
+result: it should report imports and no changes.
+
+{{ .SchemaMarkdown | trimspace }}

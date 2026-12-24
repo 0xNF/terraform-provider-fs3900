@@ -557,3 +557,9 @@ VLANs 2000-2002 (apply, empty plan, change, destroy); baseline restored.
   Checked locally: `goreleaser check` and an unsigned snapshot release
   (13 zips, manifest in the checksum file). The workflows themselves have
   not run on GitHub yet, and no signing key exists yet.
+- Registry docs (2026-12-24): `gen_docs.sh` generates them with
+  tfplugindocs 0.25.0; the 36 schema attributes without a description got
+  one, and the ACL import help now names `arp/NAME`, which already worked.
+  Every resource example was applied to the fake switch, gave an empty
+  second plan and, where importable, was imported again by its documented
+  id without a diff. The real switch was not involved.
