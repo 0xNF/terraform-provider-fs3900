@@ -563,3 +563,5 @@ VLANs 2000-2002 (apply, empty plan, change, destroy); baseline restored.
   Every resource example was applied to the fake switch, gave an empty
   second plan and, where importable, was imported again by its documented
   id without a diff. The real switch was not involved.
+- Library `v0.1.1` (2026-12-24) replaces `v0.1.0`, which is retracted: the
+  Go module proxy had already stored an earlier copy under that number.

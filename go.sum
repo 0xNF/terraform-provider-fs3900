@@ -1,5 +1,5 @@
-github.com/0xNF/terraform-provider-fs3900/libfs3900 v0.1.0 h1:88JbuRnTcDQ8zmGnsQfFRxCFDl66yKheka9Ea7JGxkI=
-github.com/0xNF/terraform-provider-fs3900/libfs3900 v0.1.0/go.mod h1:sydsLRX1a8Z6XIlldVwnopajQOOEWD9nknHSdQsJ1fo=
+github.com/0xNF/terraform-provider-fs3900/libfs3900 v0.1.1 h1:M8zWv6rTE7zJ7zO2YSn+lcHaPBj8X72jWIOVgdhsCiM=
+github.com/0xNF/terraform-provider-fs3900/libfs3900 v0.1.1/go.mod h1:34rZcv+fOMjbQLJmQenZ4b7P6g+DRtAOhCF2gySlwLU=
 github.com/bufbuild/protocompile v0.14.1 h1:iA73zAf/fyljNjQKwYzUHD6AD4R8KMasmwa/FBatYVw=
 github.com/bufbuild/protocompile v0.14.1/go.mod h1:ppVdAIhbr2H8asPk6k4pY7t9zB1OU5DoEw9xY/FUi1c=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=

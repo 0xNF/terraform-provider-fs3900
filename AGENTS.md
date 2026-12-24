@@ -276,7 +276,7 @@ Go without pulling in the provider:
   `golang.org/x/crypto` only and must never import the provider or
   anything from HashiCorp.
 - The root module is the provider. Its `go.mod` requires a tagged version
-  of the library (`libfs3900 v0.1.0`), like any outside consumer would.
+  of the library (`libfs3900 v0.1.1`), like any outside consumer would.
   `go.work` makes local builds, `go vet` and `go test` use the working
   copy of the library instead, and lets them address both modules from
   the root; `./...` alone covers only the root module.
@@ -294,12 +294,15 @@ Releasing a library change the provider depends on:
 3. In the root, `go get github.com/0xNF/terraform-provider-fs3900/libfs3900@vX.Y.Z`
    and commit `go.mod` and `go.sum`. That needs the tag pushed, or the
    repository URL redirected to this checkout (`url.<path>.insteadOf`
-   with `GOPROXY=direct`), which is how v0.1.0 was resolved before the
+   with `GOPROXY=direct`), which is how the first versions were resolved before the
    first push.
 
 Because of `go.work`, local builds do not notice a forgotten step 2 or 3:
 `GOWORK=off go build ./...` shows what a user of the published provider
 would get. Push tags along with the branch.
+
+Never move a library tag that was pushed: Go's module proxy keeps the first
+copy of a version for good, and checksums stop matching. Tag a new version.
 
 ## Registry docs
 
