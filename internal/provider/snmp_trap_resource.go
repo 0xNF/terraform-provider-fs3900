@@ -62,7 +62,7 @@ func (r *snmpTrapTargetResource) Schema(_ context.Context, _ resource.SchemaRequ
 				Required:    true,
 				Sensitive:   true,
 				Description: "Community string sent with the traps, a single word.",
-				Validators:  []validator.String{stringvalidator.RegexMatches(oneWordRE, "must be a single word")},
+				Validators:  []validator.String{communityRE},
 			},
 			"version": schema.StringAttribute{
 				Optional: true, Computed: true,

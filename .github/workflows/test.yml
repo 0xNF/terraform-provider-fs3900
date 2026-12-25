@@ -63,3 +63,4 @@ jobs:
           tofu_version: 1.13.11
           tofu_wrapper: false
       - run: ./e2e_fake.sh
+      - run: ./e2e_snmp.sh

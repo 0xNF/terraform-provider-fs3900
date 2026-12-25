@@ -71,12 +71,13 @@ Status:
 | DNS client | `fs3900_dns` | |
 | Hostname, location, contact, LLDP system name, jumbo frames | `fs3900_system` | |
 | Logging and remote syslog servers | `fs3900_logging` | |
-| SSH, Telnet, HTTP, HTTPS servers on/off | `fs3900_services` | |
-| SNMP v1/v2c communities and trap receivers | `fs3900_snmp_community`, `fs3900_snmp_trap_target` | |
+| SSH, Telnet, HTTP, HTTPS servers and SNMP agent on/off | `fs3900_services` | |
+| SNMP v1/v2c communities and trap receivers | `fs3900_snmp_communities` (the full set), `fs3900_snmp_community`, `fs3900_snmp_trap_target` | |
 | SNMP v3 views, groups, users | `fs3900_snmp_view`, `fs3900_snmp_group`, `fs3900_snmp_user` | |
 | Any other config line, as the switch prints it | `fs3900_config_lines` | |
 | Save running-config to startup-config | `fs3900_save_config` | |
 | Read the running-config (data source) | `fs3900_running_config` | |
+| Read the SSH keys login accounts accept (data source) | `fs3900_login_keys` | |
 
 ### Not implemented
 
@@ -93,6 +94,7 @@ Status:
 | Web and MAC authentication | No |
 | MLD `proxy-reporting`, `unsolicited-report-interval` | No |
 | Clear-text user passwords | No, by design |
+| Adding or removing accounts' SSH login keys (the switch fetches them from a TFTP or FTP server) | No |
 | HTTPS certificate upload | No, by design |
 | Stacking | No, by design |
 | PoE | No, by design |

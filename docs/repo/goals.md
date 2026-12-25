@@ -88,6 +88,14 @@ Build order:
    out-of-band port), User Management (`fs3900_user`), Login IP Management
    (`fs3900_management_filter`).
 
+Done 2026-12-25, requested by the deployment that uses the provider: the full
+set of SNMP communities (`fs3900_snmp_communities`), the SNMP agent in
+`fs3900_services`, v3 users from write-only passwords, the login keys data
+source, and a login error that names the keys offered. Import of a single
+community was dropped: the full set covers it.
+Writing login keys is left out: the switch fetches them from a TFTP or FTP server, and a
+mistake can lock out the provider's own account.
+
 Future work, as listed by the user on 2026-12-16. Done since (2026-12-17):
 MLD, Voice VLAN, DAI, Source Guard (IPv4/IPv6), DoS Protection, CPU Guard,
 CoS/QoS (without class and policy maps), RMON.

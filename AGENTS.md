@@ -70,7 +70,9 @@ The session does what `expect` did, with less guessing:
 ### Reading state: parse `show running-config`
 
 State is read **only** from `show running-config`, never from `show vlan`,
-`show interfaces ...` tables. Reasons:
+`show interfaces ...` tables. The one exception is the `fs3900_login_keys` data
+source: login keys are not in the running-config, only in `show public-key
+user`. Reasons:
 
 - We have a real sample of the format (`startup1.cfg`); the `show` tables are
   column-aligned text that differs between firmware versions.
@@ -169,15 +171,17 @@ management access.
 | resource | `fs3900_dns` | The switch's DNS client: lookup, name servers, default domain |
 | resource | `fs3900_system` | Hostname (CLI prompt), location, contact, LLDP system name, jumbo frames |
 | resource | `fs3900_logging` | Logging on/off, remote syslog servers |
-| resource | `fs3900_services` | SSH, Telnet, HTTP, HTTPS servers on/off (SSH cannot be turned off) |
+| resource | `fs3900_services` | SSH, Telnet, HTTP, HTTPS servers and the SNMP agent on/off (SSH cannot be turned off) |
+| resource | `fs3900_snmp_communities` | All SNMP v1/v2c communities as one setting; undeclared ones show in the plan and are removed |
 | resource | `fs3900_snmp_community` | One SNMP v1/v2c community string and its access |
 | resource | `fs3900_snmp_trap_target` | One SNMP v1/v2c trap receiver |
 | resource | `fs3900_snmp_view` | SNMP v3 view: included and excluded OID subtrees |
 | resource | `fs3900_snmp_group` | SNMP v3 group: security level and its read/write/notify views |
-| resource | `fs3900_snmp_user` | SNMP v3 user: group, protocols, keys as the switch stores them |
+| resource | `fs3900_snmp_user` | SNMP v3 user: group, protocols, and write-only passwords or the keys as the switch stores them |
 | resource | `fs3900_config_lines` | Raw config lines in one context (global, or a block such as `interface ethernet 1/5`), for features without a typed resource |
 | resource | `fs3900_save_config` | `copy running-config startup-config` on trigger change |
 | data source | `fs3900_running_config` | Raw running-config text |
+| data source | `fs3900_login_keys` | SSH public keys the login accounts accept |
 
 `fs3900_interface` adopts a port that already exists; it cannot create or
 delete one. `destroy` only forgets it and leaves the switch untouched.
@@ -212,6 +216,18 @@ operator at the console: each refused, and nothing was sent.
 clear-text password argument. The hash is required: `username X privilege N`
 alone creates the account with `username X nopassword`. On create the
 password line is sent first.
+
+`fs3900_snmp_communities` holds the communities in two sensitive sets, and
+their numbers in `read_only_count` and `read_write_count`, which is what a plan
+can show. An access level that is not set is not managed, except that a
+community the other one lists moves there.
+
+`fs3900_snmp_user` takes write-only passwords or the stored keys. The state
+only ever holds the keys. They are planned as unknown only when the passwords
+will be sent: on create, or when `password_wo_version` or a protocol changes;
+a new group is set with the keys. When a refresh finds other keys than before,
+it clears `password_wo_version` in the state, so that the plan shows the
+drift and the apply sends the passwords again.
 
 `fs3900_config_lines` is the escape hatch. It recognises a line only by
 finding it verbatim in that context of the running-config, so lines must be
@@ -249,11 +265,13 @@ libfs3900/                  the library: its own Go module, no OpenTofu dependen
 cmd/fs3900hcl/              print import blocks and resources for a switch as it is
 internal/provider/          provider, resources, data sources
 examples/basic/             read-only starting point for the real switch
-examples/fake/              exercises every resource; meant for the fake
+examples/fake/              exercises nearly every resource; meant for the fake
+examples/fake-snmp/         the full set of communities, v3 password, login keys; for the fake
 examples/resources/, examples/data-sources/, examples/provider/
                             one example per docs page, with its import block
 examples/dev.tfrc.example   template of the dev override that makes tofu use the local build
 e2e_fake.sh                 tofu apply/update/error/destroy against the fake
+e2e_snmp.sh                 the same for examples/fake-snmp; the two can run side by side
 .goreleaser.yml             release build of the provider (zips, checksums, signature)
 terraform-registry-manifest.json   tells registries the plugin protocol version (6)
 .github/workflows/test.yml  vet, unit tests, tagged-library build, e2e against the fake
@@ -276,7 +294,7 @@ Go without pulling in the provider:
   `golang.org/x/crypto` only and must never import the provider or
   anything from HashiCorp.
 - The root module is the provider. Its `go.mod` requires a tagged version
-  of the library (`libfs3900 v0.1.1`), like any outside consumer would.
+  of the library (`libfs3900 v0.1.2`), like any outside consumer would.
   `go.work` makes local builds, `go vet` and `go test` use the working
   copy of the library instead, and lets them address both modules from
   the root; `./...` alone covers only the root module.
@@ -348,7 +366,7 @@ TF_CLI_CONFIG_FILE=$PWD/examples/dev.tfrc tofu -chdir=examples/basic plan
 ```
 
 End-to-end against the fake, seeded with the real saved config:
-`./e2e_fake.sh`. To poke at it by hand, run
+`./e2e_fake.sh` and `./e2e_snmp.sh`. To poke at it by hand, run
 `go run ./libfs3900/cmd/fakeswitch -config ../hardware/fs3900_24T4S/startup1.cfg` and
 export the `FS3900_*` variables it prints.
 
@@ -372,8 +390,11 @@ go build -o fs3900hcl ./cmd/fs3900hcl
 ```
 
 Debugging: `TF_LOG_PROVIDER=DEBUG` logs every command sent and the output
-received. Login passwords are never logged, but anything sent as a command
-is, including SNMP community strings.
+received. Login passwords are never logged, and `cli.Redact` hides the secrets
+in commands (SNMP communities, v3 passwords and keys, password hashes), in the
+log and in error messages. A new command that carries a secret needs a pattern
+there. `secretMatches` validates secrets without printing them; the
+framework's own validators show the value.
 
 ## What is verified against the real switch
 
@@ -794,8 +815,22 @@ Behaviours of this switch the provider is built around:
   is removed.
 - **SNMP communities are printed in clear text** in the running-config. The
   `fs3900_running_config` data source marks its text sensitive for that
-  reason, and `TF_LOG_PROVIDER=DEBUG` logs show commands as sent, including
-  a community being set.
+  reason. Setting an existing community again changes its access in place;
+  `no snmp-server community X` takes no access level, and answers `Failed to
+  disable SNMP community` if there is none.
+- **SNMP agent.** On by default, with no line; `no snmp-server enable` turns
+  it off and is printed as such. Communities stay and can be changed
+  meanwhile (2026-12-25).
+- **SNMP v3 passwords.** `... v3 auth sha <pw> priv aes128 <pw>` over an
+  existing user replaces it in one step, with other protocols or another
+  group too. The same password gives the same key every time. One under 8
+  characters answers `% Invalid parameter value/range. Type "?" ...`.
+- **Login keys** are only in `show public-key user`: `<user>:`, then the
+  authorized_keys line broken every 78 characters whatever `terminal width`
+  says, each piece followed by a space, the last one by `\r` and a space.
+  Accounts without a key are not listed; two keys on one account were not
+  seen. Keys are added with `copy tftp|ftp public-key` (asks for the rest) and
+  removed with `delete public-key <user>`; neither was run.
 - **Hostname is the prompt.** `hostname WORD` "customizes the CLI prompt":
   the prompt becomes `WORD-1#` (unit number appended) at once, and the
   config prints `hostname WORD`. `no hostname` returns to the default

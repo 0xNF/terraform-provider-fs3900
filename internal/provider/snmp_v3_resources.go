@@ -29,7 +29,6 @@ import (
 
 var (
 	oidRE    = regexp.MustCompile(`^\d+(\.\d+)*(\.\*)?$`)
-	hexKeyRE = regexp.MustCompile(`^[0-9a-f]{32,64}$`)
 	replaceS = []planmodifier.String{stringplanmodifier.RequiresReplace()}
 )
 
@@ -439,8 +438,10 @@ type snmpUserResource struct{ client *cli.Client }
 func newSNMPUserResource() resource.Resource { return &snmpUserResource{} }
 
 var (
-	_ resource.ResourceWithConfigure   = (*snmpUserResource)(nil)
-	_ resource.ResourceWithImportState = (*snmpUserResource)(nil)
+	_ resource.ResourceWithConfigure      = (*snmpUserResource)(nil)
+	_ resource.ResourceWithImportState    = (*snmpUserResource)(nil)
+	_ resource.ResourceWithModifyPlan     = (*snmpUserResource)(nil)
+	_ resource.ResourceWithValidateConfig = (*snmpUserResource)(nil)
 )
 
 type snmpUserModel struct {
@@ -450,6 +451,11 @@ type snmpUserModel struct {
 	AuthKey      types.String `tfsdk:"auth_key"`
 	PrivProtocol types.String `tfsdk:"priv_protocol"`
 	PrivKey      types.String `tfsdk:"priv_key"`
+	// The passwords are write-only: read from the config, never in a plan
+	// or the state. The version records which one the keys come from.
+	AuthPasswordWO    types.String `tfsdk:"auth_password_wo"`
+	PrivPasswordWO    types.String `tfsdk:"priv_password_wo"`
+	PasswordWOVersion types.Int64  `tfsdk:"password_wo_version"`
 }
 
 // rest is what follows `snmp-server usm-user NAME ` in the running-config.
@@ -466,26 +472,29 @@ func (r *snmpUserResource) Metadata(_ context.Context, req resource.MetadataRequ
 }
 
 func (r *snmpUserResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	key := func(description string, required bool) schema.StringAttribute {
-		a := schema.StringAttribute{
-			Sensitive:   true,
-			Description: description + " As the switch prints it after `encrypted`: lower-case hex (32 digits for md5, 40 for sha).",
-			Validators:  []validator.String{stringvalidator.RegexMatches(hexKeyRE, "must be lower-case hex as printed by the switch")},
+	key := func(description string) schema.StringAttribute {
+		return schema.StringAttribute{
+			Optional: true, Computed: true, Sensitive: true,
+			Description: description + " As the switch prints it after `encrypted`: lower-case hex (32 digits for md5, 40 for sha). " +
+				"Read from the switch when passwords are given instead.",
+			Validators: []validator.String{hexKeySecret},
 		}
-		if required {
-			a.Required = true
-		} else {
-			a.Optional, a.Computed, a.Default = true, true, stringdefault.StaticString("")
-			a.Validators = []validator.String{stringvalidator.RegexMatches(regexp.MustCompile(`^([0-9a-f]{32,64})?$`), "must be lower-case hex as printed by the switch")}
+	}
+	password := func(description string) schema.StringAttribute {
+		return schema.StringAttribute{
+			Optional: true, Sensitive: true, WriteOnly: true,
+			Description: description + " At least 8 characters. Write-only: it is sent when the user is created or " +
+				"`password_wo_version` changes, and is not kept in the state. Needs OpenTofu 1.11 or later.",
+			Validators: []validator.String{v3PasswordRE},
 		}
-		return a
 	}
 	resp.Schema = schema.Schema{
-		Description: "An SNMP v3 user with authentication (`snmp-server usm-user NAME GROUP v3 encrypted ...`). " +
-			"Keys are given the way the switch stores and prints them, so they read back exactly; clear-text passwords are not supported. " +
-			"To get the keys, create the user once on the switch with `auth md5|sha <password> [priv <cipher> <password>]` and copy " +
-			"the line it prints. The keys are derived from the password and this switch's SNMP engine ID, so they do not carry over " +
-			"to another switch. Import with the user name.",
+		Description: "An SNMP v3 user with authentication (`snmp-server usm-user NAME GROUP v3 ...`). " +
+			"Give either passwords (`auth_password_wo`, `priv_password_wo` and `password_wo_version`) or keys (`auth_key`, `priv_key`). " +
+			"The switch keeps keys derived from the password and its own SNMP engine ID, and these are what the state holds, so they " +
+			"do not carry over to another switch. With passwords, a key changed on the switch shows up as a change of " +
+			"`password_wo_version`, and applying it sets the passwords again. Import with the user name; importing a user and then " +
+			"giving passwords sets them once more.",
 		Attributes: map[string]schema.Attribute{
 			"name": nameAttr("User name."),
 			"group": schema.StringAttribute{
@@ -498,16 +507,92 @@ func (r *snmpUserResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Description: "`md5` or `sha`.",
 				Validators:  []validator.String{stringvalidator.OneOf("md5", "sha")},
 			},
-			"auth_key": key("Authentication key.", true),
+			"auth_key": key("Authentication key."),
 			"priv_protocol": schema.StringAttribute{
 				Optional: true, Computed: true,
 				Default:     stringdefault.StaticString(""),
 				Description: "Encryption: `des56`, `3des`, `aes128`, `aes192` or `aes256`; \"\" for none.",
 				Validators:  []validator.String{stringvalidator.OneOf("", "des56", "3des", "aes128", "aes192", "aes256")},
 			},
-			"priv_key": key("Encryption key; set together with `priv_protocol`.", false),
+			"priv_key":         key("Encryption key; set together with `priv_protocol`."),
+			"auth_password_wo": password("Authentication password."),
+			"priv_password_wo": password("Encryption password; set together with `priv_protocol`."),
+			"password_wo_version": schema.Int64Attribute{
+				Optional:    true,
+				Description: "Any number, required with passwords. Change it to have changed passwords sent to the switch.",
+			},
 		},
 	}
+}
+
+// ValidateConfig checks that there is one source for each key.
+func (r *snmpUserResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var m snmpUserModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	bad := func(attr, msg string) {
+		resp.Diagnostics.AddAttributeError(path.Root(attr), "Invalid combination", msg)
+	}
+	passwords := !m.AuthPasswordWO.IsNull()
+	switch {
+	case m.AuthKey.IsUnknown() || m.AuthPasswordWO.IsUnknown():
+		// A variable without a value yet may turn out null.
+	case m.AuthKey.IsNull() == m.AuthPasswordWO.IsNull():
+		bad("auth_key", "Set exactly one of auth_key and auth_password_wo.")
+	case passwords && !m.PrivKey.IsNull() || !passwords && !m.PrivPasswordWO.IsNull():
+		bad("priv_key", "Give both keys or both passwords; the switch does not take one of each.")
+	}
+	if passwords && m.PasswordWOVersion.IsNull() {
+		bad("password_wo_version", "Required together with auth_password_wo.")
+	}
+	if !passwords && known(m.PasswordWOVersion) {
+		bad("password_wo_version", "Only used with auth_password_wo.")
+	}
+	if !m.PrivProtocol.IsUnknown() && !m.PrivKey.IsUnknown() && !m.PrivPasswordWO.IsUnknown() &&
+		(m.PrivProtocol.ValueString() == "") != (m.PrivKey.IsNull() && m.PrivPasswordWO.IsNull()) {
+		bad("priv_protocol", "Set priv_protocol together with priv_key or priv_password_wo.")
+	}
+}
+
+// ModifyPlan works out the keys when they are not in the config: unknown if
+// the passwords are about to be sent, otherwise the ones the switch has.
+func (r *snmpUserResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	var config, plan, state snmpUserModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	exists := !req.State.Raw.IsNull()
+	if exists {
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	switch {
+	case config.AuthPasswordWO.IsNull():
+		if config.PrivKey.IsNull() {
+			plan.PrivKey = types.StringValue("")
+		}
+	case !exists || sendsPasswords(&plan, &state):
+		plan.AuthKey, plan.PrivKey = types.StringUnknown(), types.StringUnknown()
+		if known(plan.PrivProtocol) && plan.PrivProtocol.ValueString() == "" {
+			plan.PrivKey = types.StringValue("")
+		}
+	default:
+		plan.AuthKey, plan.PrivKey = state.AuthKey, state.PrivKey
+	}
+	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
+}
+
+// sendsPasswords tells whether a change needs the passwords. Moving to
+// another group does not: the keys can be sent again as they are.
+func sendsPasswords(plan, state *snmpUserModel) bool {
+	return !plan.Name.Equal(state.Name) || !plan.PasswordWOVersion.Equal(state.PasswordWOVersion) ||
+		!plan.AuthProtocol.Equal(state.AuthProtocol) || !plan.PrivProtocol.Equal(state.PrivProtocol)
 }
 
 func (r *snmpUserResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -540,18 +625,22 @@ func (r *snmpUserResource) read(ctx context.Context, m *snmpUserModel) (bool, er
 	return false, nil
 }
 
-func (r *snmpUserResource) set(ctx context.Context, m *snmpUserModel, exists bool) error {
-	if (m.PrivProtocol.ValueString() == "") != (m.PrivKey.ValueString() == "") {
-		return fmt.Errorf("priv_protocol and priv_key must be set together")
+// set creates or replaces the user; a line for an existing user replaces it.
+// The passwords come from the config and are only sent if the plan leaves the
+// keys open.
+func (r *snmpUserResource) set(ctx context.Context, m *snmpUserModel, config *snmpUserModel) error {
+	cmd := "snmp-server usm-user " + m.Name.ValueString() + " "
+	byPassword := m.AuthKey.IsUnknown()
+	if byPassword {
+		cmd += fmt.Sprintf("%s v3 auth %s %s", m.Group.ValueString(), m.AuthProtocol.ValueString(), config.AuthPasswordWO.ValueString())
+		if p := m.PrivProtocol.ValueString(); p != "" {
+			cmd += fmt.Sprintf(" priv %s %s", p, config.PrivPasswordWO.ValueString())
+		}
+	} else {
+		cmd += m.rest()
 	}
-	var cmds []string
-	if exists {
-		// A new line over an existing user was seen to work with the
-		// same values only; removing first is safe for any change.
-		cmds = append(cmds, "no snmp-server usm-user "+m.Name.ValueString()+" v3")
-	}
-	cmds = append(cmds, "snmp-server usm-user "+m.Name.ValueString()+" "+m.rest())
-	if err := r.client.Configure(ctx, nil, cmds); err != nil {
+	// The library redacts passwords and keys in its errors.
+	if err := r.client.Configure(ctx, nil, []string{cmd}); err != nil {
 		return err
 	}
 	got := *m
@@ -559,8 +648,11 @@ func (r *snmpUserResource) set(ctx context.Context, m *snmpUserModel, exists boo
 	if err != nil {
 		return err
 	}
+	if byPassword {
+		m.AuthKey, m.PrivKey = got.AuthKey, got.PrivKey
+	}
 	// Never put keys in a message of our own.
-	if !found || got.rest() != m.rest() {
+	if !found || got.rest() != m.rest() || m.AuthKey.ValueString() == "" {
 		return fmt.Errorf("after the change the switch reports the user as present=%v, group=%s, auth=%s, priv=%q, keys match=%v",
 			found, got.Group.ValueString(), got.AuthProtocol.ValueString(), got.PrivProtocol.ValueString(),
 			got.AuthKey.Equal(m.AuthKey) && got.PrivKey.Equal(m.PrivKey))
@@ -569,8 +661,9 @@ func (r *snmpUserResource) set(ctx context.Context, m *snmpUserModel, exists boo
 }
 
 func (r *snmpUserResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var m snmpUserModel
+	var m, config snmpUserModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -579,7 +672,7 @@ func (r *snmpUserResource) Create(ctx context.Context, req resource.CreateReques
 		resp.Diagnostics.AddError("User already exists", fmt.Sprintf("SNMP user %q is already configured. Import it instead.", m.Name.ValueString()))
 		return
 	}
-	if err := r.set(ctx, &m, false); err != nil {
+	if err := r.set(ctx, &m, &config); err != nil {
 		resp.Diagnostics.AddError("Cannot create SNMP user", err.Error())
 		return
 	}
@@ -592,6 +685,7 @@ func (r *snmpUserResource) Read(ctx context.Context, req resource.ReadRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	before := m
 	found, err := r.read(ctx, &m)
 	if err != nil {
 		resp.Diagnostics.AddError("Cannot read running-config", err.Error())
@@ -601,16 +695,22 @@ func (r *snmpUserResource) Read(ctx context.Context, req resource.ReadRequest, r
 		resp.State.RemoveResource(ctx)
 		return
 	}
+	if !m.AuthKey.Equal(before.AuthKey) || !m.PrivKey.Equal(before.PrivKey) {
+		// Someone changed the keys. They are not in a config that gives
+		// passwords, so make the difference show through the version.
+		m.PasswordWOVersion = types.Int64Null()
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
 func (r *snmpUserResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var m snmpUserModel
+	var m, config snmpUserModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.set(ctx, &m, true); err != nil {
+	if err := r.set(ctx, &m, &config); err != nil {
 		resp.Diagnostics.AddError("Cannot update SNMP user", err.Error())
 		return
 	}

@@ -2,25 +2,28 @@
 page_title: "fs3900_snmp_user Resource - fs3900"
 subcategory: "Monitoring"
 description: |-
-  An SNMP v3 user with authentication (snmp-server usm-user NAME GROUP v3 encrypted ...). Keys are given the way the switch stores and prints them, so they read back exactly; clear-text passwords are not supported. To get the keys, create the user once on the switch with auth md5|sha <password> [priv <cipher> <password>] and copy the line it prints. The keys are derived from the password and this switch's SNMP engine ID, so they do not carry over to another switch. Import with the user name.
+  An SNMP v3 user with authentication (snmp-server usm-user NAME GROUP v3 ...). Give either passwords (auth_password_wo, priv_password_wo and password_wo_version) or keys (auth_key, priv_key). The switch keeps keys derived from the password and its own SNMP engine ID, and these are what the state holds, so they do not carry over to another switch. With passwords, a key changed on the switch shows up as a change of password_wo_version, and applying it sets the passwords again. Import with the user name; importing a user and then giving passwords sets them once more.
 ---
 
 # fs3900_snmp_user (Resource)
 
-An SNMP v3 user with authentication (`snmp-server usm-user NAME GROUP v3 encrypted ...`). Keys are given the way the switch stores and prints them, so they read back exactly; clear-text passwords are not supported. To get the keys, create the user once on the switch with `auth md5|sha <password> [priv <cipher> <password>]` and copy the line it prints. The keys are derived from the password and this switch's SNMP engine ID, so they do not carry over to another switch. Import with the user name.
+An SNMP v3 user with authentication (`snmp-server usm-user NAME GROUP v3 ...`). Give either passwords (`auth_password_wo`, `priv_password_wo` and `password_wo_version`) or keys (`auth_key`, `priv_key`). The switch keeps keys derived from the password and its own SNMP engine ID, and these are what the state holds, so they do not carry over to another switch. With passwords, a key changed on the switch shows up as a change of `password_wo_version`, and applying it sets the passwords again. Import with the user name; importing a user and then giving passwords sets them once more.
 
 ## Example Usage
 
 ```terraform
-# Keys as the switch prints them after `encrypted`, not passwords.
-variable "nms_auth_key" {
+# Sent to the switch once, not kept in the state. Change the version together
+# with a password.
+variable "nms_auth_password" {
   type      = string
   sensitive = true
+  ephemeral = true
 }
 
-variable "nms_priv_key" {
+variable "nms_priv_password" {
   type      = string
   sensitive = true
+  ephemeral = true
 }
 
 resource "fs3900_snmp_group" "monitoring" {
@@ -29,12 +32,13 @@ resource "fs3900_snmp_group" "monitoring" {
 }
 
 resource "fs3900_snmp_user" "nms" {
-  name          = "nms"
-  group         = fs3900_snmp_group.monitoring.name
-  auth_protocol = "sha"
-  auth_key      = var.nms_auth_key
-  priv_protocol = "aes128"
-  priv_key      = var.nms_priv_key
+  name                = "nms"
+  group               = fs3900_snmp_group.monitoring.name
+  auth_protocol       = "sha"
+  auth_password_wo    = var.nms_auth_password
+  priv_protocol       = "aes128"
+  priv_password_wo    = var.nms_priv_password
+  password_wo_version = 1
 }
 ```
 
@@ -43,14 +47,19 @@ resource "fs3900_snmp_user" "nms" {
 
 ### Required
 
-- `auth_key` (String, Sensitive) Authentication key. As the switch prints it after `encrypted`: lower-case hex (32 digits for md5, 40 for sha).
 - `auth_protocol` (String) `md5` or `sha`.
 - `group` (String) Name of the fs3900_snmp_group the user belongs to.
 - `name` (String) User name.
 
 ### Optional
 
-- `priv_key` (String, Sensitive) Encryption key; set together with `priv_protocol`. As the switch prints it after `encrypted`: lower-case hex (32 digits for md5, 40 for sha).
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
+- `auth_key` (String, Sensitive) Authentication key. As the switch prints it after `encrypted`: lower-case hex (32 digits for md5, 40 for sha). Read from the switch when passwords are given instead.
+- `auth_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Authentication password. At least 8 characters. Write-only: it is sent when the user is created or `password_wo_version` changes, and is not kept in the state. Needs OpenTofu 1.11 or later.
+- `password_wo_version` (Number) Any number, required with passwords. Change it to have changed passwords sent to the switch.
+- `priv_key` (String, Sensitive) Encryption key; set together with `priv_protocol`. As the switch prints it after `encrypted`: lower-case hex (32 digits for md5, 40 for sha). Read from the switch when passwords are given instead.
+- `priv_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Encryption password; set together with `priv_protocol`. At least 8 characters. Write-only: it is sent when the user is created or `password_wo_version` changes, and is not kept in the state. Needs OpenTofu 1.11 or later.
 - `priv_protocol` (String) Encryption: `des56`, `3des`, `aes128`, `aes192` or `aes256`; "" for none.
 
 ## Import

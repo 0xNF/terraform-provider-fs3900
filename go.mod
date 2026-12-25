@@ -3,7 +3,7 @@ module github.com/0xNF/terraform-provider-fs3900
 go 1.27.3
 
 require (
-	github.com/0xNF/terraform-provider-fs3900/libfs3900 v0.1.1
+	github.com/0xNF/terraform-provider-fs3900/libfs3900 v0.1.2
 	github.com/hashicorp/terraform-plugin-framework v1.19.0
 	github.com/hashicorp/terraform-plugin-framework-validators v0.19.0
 	github.com/hashicorp/terraform-plugin-log v0.11.0

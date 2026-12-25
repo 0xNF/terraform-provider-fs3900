@@ -113,6 +113,7 @@ func generateHCL(rc *cli.RunningConfig) string {
 		w("  telnet = %t", !flag("no service telnet enable"))
 		w("  http = %t", !flag("no service http enable"))
 		w("  https = %t", !flag("no service https enable"))
+		w("  snmp = %t", !flag("no snmp-server enable"))
 	})
 	singleton("spanning_tree", func() {
 		num := func(prefix string, def int) int {
@@ -681,7 +682,7 @@ func generateHCL(rc *cli.RunningConfig) string {
 	}
 	if n := len(global("snmp-server community")); n > 0 {
 		w("# %d SNMP communities exist on the switch. They are secrets, so they are", n)
-		w("# not written here; declare them with fs3900_snmp_community.\n")
+		w("# not written here; declare the full set with fs3900_snmp_communities\n# (import id: any), or single ones with fs3900_snmp_community.\n")
 	}
 
 	for _, id := range rc.PortChannelIDs() {

@@ -226,6 +226,7 @@ func (p *fs3900Provider) Resources(context.Context) []func() resource.Resource {
 		newLoggingResource,
 		newServicesResource,
 		newSNMPCommunityResource,
+		newSNMPCommunitiesResource,
 		newPortChannelResource,
 		newSpanningTreeResource,
 		newLoopbackDetectionResource,
@@ -268,6 +269,7 @@ func (p *fs3900Provider) Resources(context.Context) []func() resource.Resource {
 func (p *fs3900Provider) DataSources(context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		newRunningConfigDataSource,
+		newLoginKeysDataSource,
 	}
 }
 

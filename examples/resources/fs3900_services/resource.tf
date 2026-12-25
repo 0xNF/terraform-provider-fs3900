@@ -3,4 +3,5 @@ resource "fs3900_services" "this" {
   telnet = false
   http   = false
   https  = true
+  snmp   = true
 }

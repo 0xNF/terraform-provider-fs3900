@@ -565,3 +565,24 @@ VLANs 2000-2002 (apply, empty plan, change, destroy); baseline restored.
   id without a diff. The real switch was not involved.
 - Library `v0.1.1` (2026-12-24) replaces `v0.1.0`, which is retracted: the
   Go module proxy had already stored an earlier copy under that number.
+
+## 2026-12-25: SNMP as a whole, login keys, login errors
+
+- Inline help and a probe by hand with scratch names on the real switch, then
+  `libfs3900` v0.1.2: `LoginKeys`, `Redact`, the keys offered in a refused
+  login's error. Bug found on the way: a line ending in `\r` and a space was
+  dropped, which cut the last piece off every key in `show public-key user`.
+- Another one: a rejected community command showed the community in the
+  error. Errors and logs are now redacted, and validators no longer print
+  secrets.
+- New: `fs3900_snmp_communities`, `snmp` in `fs3900_services`, write-only
+  passwords on `fs3900_snmp_user`, data source `fs3900_login_keys`,
+  `e2e_snmp.sh`. `fs3900_snmp_user` no longer removes a user before changing
+  it; one command replaces it.
+- Live tofu cycle: import with the existing communities declared (nothing to
+  change) and with empty sets (plan only: both counts `1 -> 0`, no string
+  shown); a scratch community added, moved to read/write, removed; agent off
+  and on; v3 user created, other group, new password, encryption removed,
+  drift made by hand noticed and undone, import; login keys listed. Every
+  second plan was empty, and the running-config equals the baseline. Nothing
+  was saved to startup-config.

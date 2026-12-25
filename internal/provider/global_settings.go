@@ -690,6 +690,7 @@ func newServicesResource() resource.Resource {
 			{name: "telnet", kind: defaultOnField, line: "service telnet enable", description: "Telnet server"},
 			{name: "http", kind: defaultOnField, line: "service http enable", description: "Web UI over HTTP"},
 			{name: "https", kind: defaultOnField, line: "service https enable", description: "Web UI over HTTPS"},
+			{name: "snmp", kind: defaultOnField, line: "snmp-server enable", description: "SNMP agent, all versions; its communities and users stay configured while it is off"},
 		},
 	}
 }

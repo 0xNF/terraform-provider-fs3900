@@ -34,13 +34,14 @@ func (r *snmpCommunityResource) Metadata(_ context.Context, req resource.Metadat
 
 func (r *snmpCommunityResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "An SNMP v1/v2c community string. The switch stores and prints community strings in clear text.",
+		Description: "An SNMP v1/v2c community string. The switch stores and prints community strings in clear text. " +
+			"Communities that are not declared go unnoticed; `fs3900_snmp_communities` manages the full set instead.",
 		Attributes: map[string]schema.Attribute{
 			"community": schema.StringAttribute{
 				Required:      true,
 				Sensitive:     true,
 				Description:   "The community string, a single word.",
-				Validators:    []validator.String{stringvalidator.RegexMatches(oneWordRE, "must be a single word")},
+				Validators:    []validator.String{communityRE},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"access": schema.StringAttribute{
@@ -83,8 +84,8 @@ func (r *snmpCommunityResource) access(ctx context.Context, community string) (s
 }
 
 func (r *snmpCommunityResource) set(ctx context.Context, m *snmpCommunityModel) error {
-	// Never put the community string in an error message or log line of
-	// our own; the session's debug log does show commands as sent.
+	// The library redacts the community in its errors and logs; never put
+	// it in a message of our own.
 	cmd := fmt.Sprintf("%s %s %s", communityPrefix, m.Community.ValueString(), m.Access.ValueString())
 	if err := r.client.Configure(ctx, nil, []string{cmd}); err != nil {
 		return err

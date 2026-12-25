@@ -2,12 +2,12 @@
 page_title: "fs3900_snmp_community Resource - fs3900"
 subcategory: "Monitoring"
 description: |-
-  An SNMP v1/v2c community string. The switch stores and prints community strings in clear text.
+  An SNMP v1/v2c community string. The switch stores and prints community strings in clear text. Communities that are not declared go unnoticed; fs3900_snmp_communities manages the full set instead.
 ---
 
 # fs3900_snmp_community (Resource)
 
-An SNMP v1/v2c community string. The switch stores and prints community strings in clear text.
+An SNMP v1/v2c community string. The switch stores and prints community strings in clear text. Communities that are not declared go unnoticed; `fs3900_snmp_communities` manages the full set instead.
 
 ## Example Usage
 

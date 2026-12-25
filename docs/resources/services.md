@@ -17,6 +17,7 @@ resource "fs3900_services" "this" {
   telnet = false
   http   = false
   https  = true
+  snmp   = true
 }
 ```
 
@@ -27,6 +28,7 @@ resource "fs3900_services" "this" {
 
 - `http` (Boolean) Web UI over HTTP (`service http enable`)
 - `https` (Boolean) Web UI over HTTPS (`service https enable`)
+- `snmp` (Boolean) SNMP agent, all versions; its communities and users stay configured while it is off (`snmp-server enable`)
 - `ssh` (Boolean) SSH server (`ip ssh server enable`)
 - `telnet` (Boolean) Telnet server (`service telnet enable`)
 
