@@ -47,7 +47,8 @@ type Config struct {
 
 	Timeout time.Duration // per command; default 30s
 
-	// Logf receives a line per command sent and per response received.
+	// Logf receives a line per command sent and per response received,
+	// with secrets redacted.
 	Logf func(format string, args ...any)
 }
 
@@ -70,6 +71,8 @@ type Client struct {
 	lastUsed time.Time
 	width    int // column at which the switch wraps output
 	rc       *RunningConfig
+	// tried lists what was offered to the switch in the current login.
+	tried []string
 }
 
 func New(cfg Config) *Client {
@@ -79,8 +82,12 @@ func New(cfg Config) *Client {
 	if cfg.Timeout == 0 {
 		cfg.Timeout = 30 * time.Second
 	}
-	if cfg.Logf == nil {
+	if logf := cfg.Logf; logf == nil {
 		cfg.Logf = func(string, ...any) {}
+	} else {
+		cfg.Logf = func(format string, args ...any) {
+			logf("%s", Redact(fmt.Sprintf(format, args...)))
+		}
 	}
 	return &Client{cfg: cfg}
 }
@@ -111,14 +118,15 @@ func unwrap(text string, width int) string {
 	return strings.Join(out, "\n")
 }
 
-// CommandError is returned when the switch rejects a command.
+// CommandError is returned when the switch rejects a command. Its message is
+// redacted; Command and Output are not.
 type CommandError struct {
 	Command string
 	Output  string
 }
 
 func (e *CommandError) Error() string {
-	return fmt.Sprintf("switch rejected %q: %s", e.Command, strings.TrimSpace(e.Output))
+	return Redact(fmt.Sprintf("switch rejected %q: %s", e.Command, strings.TrimSpace(e.Output)))
 }
 
 var (
@@ -396,6 +404,9 @@ func (c *Client) connect(ctx context.Context) error {
 	cc, chans, reqs, err := ssh.NewClientConn(tcp, addr, sshCfg)
 	if err != nil {
 		tcp.Close()
+		if len(c.tried) > 0 {
+			return fmt.Errorf("login as %q failed; offered %s: %w", c.cfg.Username, strings.Join(c.tried, ", "), err)
+		}
 		return fmt.Errorf("ssh handshake: %w", err)
 	}
 	_ = tcp.SetDeadline(time.Time{})
@@ -573,7 +584,7 @@ func (c *Client) run(ctx context.Context, cmd string, timeout time.Duration) (st
 		c.promptRE = genericPrompt
 		line, err := c.readUntil(ctx, timeout, genericPrompt.MatchString)
 		if err != nil {
-			return "", "", fmt.Errorf("%q: %w", cmd, err)
+			return "", "", fmt.Errorf("%q: %w", Redact(cmd), err)
 		}
 		m := genericPrompt.FindStringSubmatch(line)
 		c.promptRE = promptFor(m[1])
@@ -582,7 +593,7 @@ func (c *Client) run(ctx context.Context, cmd string, timeout time.Duration) (st
 	} else {
 		line, err := c.readUntil(ctx, timeout, c.promptRE.MatchString)
 		if err != nil {
-			return "", "", fmt.Errorf("%q: %w", cmd, err)
+			return "", "", fmt.Errorf("%q: %w", Redact(cmd), err)
 		}
 		mode = c.promptRE.FindStringSubmatch(line)[1]
 	}
@@ -655,7 +666,7 @@ func (c *Client) readUntil(ctx context.Context, timeout time.Duration, done func
 				return last, nil
 			}
 		case <-deadline.C:
-			return "", fmt.Errorf("timed out after %s; last output: %q", timeout, tail(clean(c.buf), 200))
+			return "", fmt.Errorf("timed out after %s; last output: %q", timeout, tail(Redact(clean(c.buf)), 200))
 		case <-ctx.Done():
 			return "", ctx.Err()
 		}
@@ -706,10 +717,7 @@ func clean(b []byte) string {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
-		l = strings.TrimRight(l, "\r")
-		if j := strings.LastIndexByte(l, '\r'); j >= 0 {
-			l = l[j+1:]
-		}
+		l = overwrite(l)
 		if strings.IndexByte(l, '\b') >= 0 {
 			var out []byte
 			for k := 0; k < len(l); k++ {
@@ -728,6 +736,22 @@ func clean(b []byte) string {
 	return strings.Join(lines, "\n")
 }
 
+// overwrite applies the carriage returns within one line: what follows one
+// replaces the line. Blanks only do if they cover the text, as when the pager
+// prompt is wiped; `show public-key user` ends each key with "\r ", which
+// must not take the end of the key with it.
+func overwrite(l string) string {
+	parts := strings.Split(l, "\r")
+	cur := parts[0]
+	for _, p := range parts[1:] {
+		if strings.TrimSpace(p) == "" && (len(p) <= 1 || len(p) < len(strings.TrimRight(cur, " \t"))) {
+			continue
+		}
+		cur = p
+	}
+	return cur
+}
+
 func tail(s string, n int) string {
 	if len(s) > n {
 		return s[len(s)-n:]
@@ -739,12 +763,16 @@ func tail(s string, n int) string {
 
 func (c *Client) authMethods(sshCfg *ssh.ClientConfig) (func(), error) {
 	closer := func() {}
+	c.tried = nil
 	if len(c.cfg.PrivateKeyPEM) > 0 {
 		signer, err := ssh.ParsePrivateKey(c.cfg.PrivateKeyPEM)
 		if err != nil {
 			return closer, fmt.Errorf("private_key: %w", err)
 		}
-		sshCfg.Auth = append(sshCfg.Auth, ssh.PublicKeys(signer))
+		sshCfg.Auth = append(sshCfg.Auth, ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
+			c.offering(signer)
+			return []ssh.Signer{signer}, nil
+		}))
 	}
 	if c.cfg.UseAgent {
 		sock := os.Getenv("SSH_AUTH_SOCK")
@@ -764,21 +792,29 @@ func (c *Client) authMethods(sshCfg *ssh.ClientConfig) (func(), error) {
 		}
 		sshCfg.Auth = append(sshCfg.Auth, ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
 			signers, err := agent.NewClient(ac).Signers()
-			if err != nil || only == nil {
-				return signers, err
+			if err != nil {
+				return nil, fmt.Errorf("ssh agent: %w", err)
+			}
+			if only == nil {
+				c.offering(signers...)
+				return signers, nil
 			}
 			for _, s := range signers {
 				if string(s.PublicKey().Marshal()) == string(only.Marshal()) {
+					c.offering(s)
 					return []ssh.Signer{s}, nil
 				}
 			}
-			return nil, errors.New("the ssh agent does not hold the key named by ssh_agent_identity_file")
+			return nil, fmt.Errorf("the ssh agent does not hold the key named by ssh_agent_identity_file, %s", ssh.FingerprintSHA256(only))
 		}))
 	}
 	if c.cfg.Password != "" {
 		pw := c.cfg.Password
 		sshCfg.Auth = append(sshCfg.Auth,
-			ssh.Password(pw),
+			ssh.PasswordCallback(func() (string, error) {
+				c.tried = append(c.tried, "the password")
+				return pw, nil
+			}),
 			ssh.KeyboardInteractive(func(_, _ string, questions []string, _ []bool) ([]string, error) {
 				answers := make([]string, len(questions))
 				for i := range answers {
@@ -791,6 +827,19 @@ func (c *Client) authMethods(sshCfg *ssh.ClientConfig) (func(), error) {
 		return closer, errors.New("no authentication configured: set password, private_key, or use_ssh_agent")
 	}
 	return closer, nil
+}
+
+// offering notes the keys handed to the SSH client, for the error message
+// should the switch refuse them all.
+func (c *Client) offering(signers ...ssh.Signer) {
+	for _, s := range signers {
+		k := s.PublicKey()
+		d := "key " + ssh.FingerprintSHA256(k)
+		if ak, ok := k.(*agent.Key); ok && ak.Comment != "" {
+			d += fmt.Sprintf(" (%s)", ak.Comment)
+		}
+		c.tried = append(c.tried, d)
+	}
 }
 
 func (c *Client) hostKeyPolicy(sshCfg *ssh.ClientConfig, addr string, remote net.Addr) error {

@@ -5,7 +5,9 @@ package fakeswitch
 
 import (
 	"crypto/ed25519"
+	"crypto/md5"
 	"crypto/rand"
+	"crypto/sha1"
 	"fmt"
 	"io"
 	"net"
@@ -79,6 +81,8 @@ type Switch struct {
 	// NoTerminalWidth does the same for `terminal width`, leaving output
 	// wrapped at 80 columns.
 	NoTerminalWidth bool
+	// LoginKeys holds an authorized_keys line per account.
+	LoginKeys map[string]string
 
 	mu      sync.Mutex
 	vlans   map[int]string
@@ -823,11 +827,21 @@ func (st *shell) config(line string) string {
 			sw.globals = kept
 			switch {
 			case m[1] != "" && m[3] == "v3":
+			case m[1] == "" && usmClearRE.MatchString(m[3]):
+				// The real keys are derived from the password and the
+				// engine ID; these only depend on the password.
+				c := usmClearRE.FindStringSubmatch(m[3])
+				if len(c[3]) < 8 || (c[4] != "" && len(c[5]) < 8) {
+					return `% Invalid parameter value/range. Type "?" to get more detail information.`
+				}
+				l := fmt.Sprintf("snmp-server usm-user %s %s v3 encrypted auth %s %s", m[2], c[1], c[2], fakeKey(c[2], c[3]))
+				if c[4] != "" {
+					l += fmt.Sprintf(" priv %s %s", c[4], fakeKey(c[2], c[5]))
+				}
+				sw.globals = append(sw.globals, l)
 			case m[1] == "" && strings.Contains(m[3], " v3 encrypted auth "):
 				sw.globals = append(sw.globals, line)
 			default:
-				// Clear-text passwords are stored as keys the fake
-				// cannot derive; only the encrypted form is imitated.
 				return invalidInput
 			}
 			return ""
@@ -866,6 +880,15 @@ func (st *shell) config(line string) string {
 			}
 			return ""
 		}
+		if name, ok := strings.CutPrefix(line, "no snmp-server community "); ok {
+			found := false
+			for _, l := range sw.globals {
+				found = found || strings.HasPrefix(l, "snmp-server community "+name+" ")
+			}
+			if !found {
+				return "Failed to disable SNMP community"
+			}
+		}
 		if out, ok := verbatim(&sw.globals, globalLineRE, line); ok {
 			return out
 		}
@@ -878,7 +901,7 @@ func (st *shell) config(line string) string {
 // and `no <key>` remove it.
 var (
 	globalLineRE = regexp.MustCompile(`^(ntp server \S+|ntp client|sntp server \S+|sntp poll|clock timezone-predefined|dns server \S+|dns domain-lookup|dns domain|management ip address|snmp-server system-location|snmp-server system-contact|snmp-server community \S+|logging server address \S+|ip ssh server enable|lldp system-name|jumbo frame|hostname|ip route \S+ \S+ \S+|loopback-detect (?:packet-interval|recovery-interval)|spanning-tree (?:priority|hello-time|max-age|forward-time|mode)|lldp timer (?:msg-tx-interval|reinit-delay|tx-delay)|lldp msg-tx-hold|lldp notification-interval|snmp-server view \S+ \S+|snmp-server group \S+ v3 (?:noauth|auth|priv))( .+)?$`)
-	defaultOnRE  = regexp.MustCompile(`^(logging on|spanning-tree enable|service (http|https|telnet) enable)$`)
+	defaultOnRE  = regexp.MustCompile(`^(logging on|spanning-tree enable|service (http|https|telnet) enable|snmp-server enable)$`)
 	portLineRE   = regexp.MustCompile(`^(capabilities \S+|flowcontrol|speed-duplex|lldp tlv \S+ \S+|storm-control \S+|port security max-mac-count|port security action|loopback-detect enable|spanning-tree path-cost|spanning-tree port-priority|spanning-tree link-type|dhcp snooping trust|dhcp snooping max-number)( .+)?$`)
 )
 
@@ -1026,7 +1049,9 @@ func (s *Switch) igmp(body string, no bool) string {
 
 var (
 	usmUserRE = regexp.MustCompile(`^(no )?snmp-server usm-user (\S+) (.+)$`)
-	noViewRE  = regexp.MustCompile(`^no snmp-server view (\S+)$`)
+	// <group> v3 auth <proto> <password> [priv <proto> <password>]
+	usmClearRE = regexp.MustCompile(`^(\S+) v3 auth (md5|sha) (\S+)(?: priv (des56|3des|aes128|aes192|aes256) (\S+))?$`)
+	noViewRE   = regexp.MustCompile(`^no snmp-server view (\S+)$`)
 )
 
 var (
@@ -1094,6 +1119,13 @@ var serviceACLRE = regexp.MustCompile(`^(no )?(ip|mac) service-acl (\S+) (in|out
 var aclCmdRE = regexp.MustCompile(`^(no )?(ip|mac|arp) access-list (extended )?(\S+)$`)
 
 var rateLimitRE = regexp.MustCompile(`^(no )?rate-limit (input|output)(?: (\d+))?$`)
+
+func fakeKey(proto, password string) string {
+	if proto == "md5" {
+		return fmt.Sprintf("%x", md5.Sum([]byte(password)))
+	}
+	return fmt.Sprintf("%x", sha1.Sum([]byte(password)))
+}
 
 func without(lines []string, drop string) []string {
 	kept := lines[:0]
@@ -1557,6 +1589,15 @@ func (s *Switch) Start(addr string) error {
 			}
 			return nil, fmt.Errorf("access denied")
 		},
+		PublicKeyCallback: func(c ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
+			line, ok := s.LoginKeys[c.User()]
+			if ok {
+				if k, _, _, _, err := ssh.ParseAuthorizedKey([]byte(line)); err == nil && string(k.Marshal()) == string(key.Marshal()) {
+					return nil, nil
+				}
+			}
+			return nil, fmt.Errorf("access denied")
+		},
 	}
 	cfg.AddHostKey(s.signer)
 	go func() {
@@ -1569,6 +1610,27 @@ func (s *Switch) Start(addr string) error {
 		}
 	}()
 	return nil
+}
+
+// loginKeys prints keys as the real switch does: broken at 78 characters
+// whatever the terminal width, a space after each piece, and a stray carriage
+// return at the end of the key.
+func (s *Switch) loginKeys() string {
+	var users []string
+	for u := range s.LoginKeys {
+		users = append(users, u)
+	}
+	sort.Strings(users)
+	var b strings.Builder
+	for _, u := range users {
+		b.WriteString(u + ":\n")
+		k := s.LoginKeys[u]
+		for ; len(k) > 78; k = k[78:] {
+			b.WriteString(k[:78] + " \n")
+		}
+		b.WriteString(k + "\r \n\n")
+	}
+	return b.String()
 }
 
 func (s *Switch) Close() {
@@ -1739,6 +1801,8 @@ func (s *Switch) interact(ch ssh.Channel) {
 			if !out("Building running configuration. Please wait...\n" + s.RunningConfig()) {
 				return
 			}
+		case line == "show public-key user":
+			out(s.loginKeys())
 		case line == "dir":
 			out("Unit 1:\nFile Name                       Type    Status       Size     Modified\n" +
 				"--------------------------------------------------------------------------------\n" +

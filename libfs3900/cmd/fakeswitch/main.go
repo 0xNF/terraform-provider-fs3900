@@ -17,11 +17,15 @@ func main() {
 	config := flag.String("config", "", "saved switch config to start from (e.g. startup1.cfg)")
 	password := flag.String("password", "fake", "password for user admin")
 	pager := flag.Int("pager", 0, "page output every N lines until `terminal length 0`")
+	loginKey := flag.String("login-key", "", "authorized_keys line that 'show public-key user' lists for user admin")
 	flag.Parse()
 
 	sw := fakeswitch.New()
 	sw.Password = *password
 	sw.PageLines = *pager
+	if *loginKey != "" {
+		sw.LoginKeys = map[string]string{"admin": *loginKey}
+	}
 	if *config != "" {
 		text, err := os.ReadFile(*config)
 		if err != nil {
