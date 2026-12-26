@@ -96,6 +96,7 @@ type Switch struct {
 	ports       map[int]*port
 	channels    map[int]*channel
 	svis        map[int]string // VLAN interfaces: "addr mask", or "" for none
+	svis6       map[int]*svi6  // their IPv6 settings
 	acls        []*acl
 	saves       int
 	savedTo     string
@@ -114,6 +115,7 @@ func New() *Switch {
 		ports:    map[int]*port{},
 		channels: map[int]*channel{},
 		svis:     map[int]string{1: ""},
+		svis6:    map[int]*svi6{},
 	}
 	for i := 1; i <= s.Ports; i++ {
 		s.ports[i] = &port{pvid: 1, tagged: map[int]bool{}, untagged: map[int]bool{1: true}}
@@ -398,6 +400,9 @@ func (s *Switch) render() string {
 		if s.svis[id] != "" {
 			w(" ip address %s", s.svis[id])
 		}
+		for _, l := range s.svis6[id].lines() {
+			w(" %s", l)
+		}
 		w("!")
 	}
 	w("line vty")
@@ -517,6 +522,7 @@ func (st *shell) config(line string) string {
 	case len(f) == 4 && f[0] == "no" && f[1] == "interface" && f[2] == "vlan":
 		if n, _ := strconv.Atoi(f[3]); n != 1 {
 			delete(sw.svis, n)
+			delete(sw.svis6, n)
 		}
 		return ""
 	case len(f) == 3 && f[0] == "interface" && f[1] == "port-channel":
@@ -618,6 +624,11 @@ func (st *shell) config(line string) string {
 				sw.svis[st.svi] = f[2] + " " + f[3]
 			case line == "no ip address":
 				sw.svis[st.svi] = ""
+			case f[0] == "ipv6", len(f) > 1 && f[0] == "no" && f[1] == "ipv6":
+				if sw.svis6[st.svi] == nil {
+					sw.svis6[st.svi] = &svi6{}
+				}
+				return sw.svis6[st.svi].command(f)
 			default:
 				return invalidInput
 			}
