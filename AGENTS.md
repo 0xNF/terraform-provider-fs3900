@@ -766,8 +766,9 @@ Behaviours of this switch the provider is built around:
   <addr> <mask>` under it sets the address, `no interface vlan N` removes
   both. Routes are `ip route <dest> <mask> <gateway>`, removed with `no` and
   the same line. Seen on scratch VLAN 2000 with 192.0.2.0/24 only.
-- **IPv6 on a VLAN interface** (by hand on scratch VLAN 2000 without ports,
-  2026-12-26). `ipv6 enable` and `ipv6 address <addr>/<len>` are separate
+- **IPv6 on a VLAN interface** (by hand and through tofu on scratch VLAN 2000
+  without ports, 2026-12-26). The lines are printed in the second `interface
+  vlan N` block, the IPv4 address in the first. `ipv6 enable` and `ipv6 address <addr>/<len>` are separate
   lines. An address turns IPv6 on without the first; `no ipv6 enable` then
   answers `Failed to disable IPv6 processing because there is an explicit
   IPv6 address.`, and removing the last address leaves `ipv6 enable` in
@@ -777,10 +778,11 @@ Behaviours of this switch the provider is built around:
   address.`, so a change within a subnet removes first. Removal needs the
   prefix length; a missing address answers `Failed to delete IPv6 address.`
   `ipv6 address fe80::1 link-local` is printed as typed; `2001:db8:0:2::1/64
-  eui-64` is printed as `2001:db8:0:2::/64 eui-64` (its `no` form was not
-  run). The link-local address the switch makes itself is not printed.
+  eui-64` is printed as `2001:db8:0:2::/64 eui-64`, and `no` with
+  that form removes it. The link-local address the switch makes itself is not printed.
   `no ip address` leaves the IPv6 lines, `no interface vlan N` removes all.
-  **`ipv6 nd ra suppress` is off by default** and printed when on, so the
+  **`ipv6 nd ra suppress` is off by default**, printed when on, and accepted
+  before IPv6 is on, so the
   switch may send router advertisements once IPv6 is on; none was observed
   either way.
 - **Off by default, printed when on:** `loopback-detect enable` (global and

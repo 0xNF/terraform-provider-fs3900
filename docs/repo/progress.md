@@ -599,5 +599,10 @@ VLANs 2000-2002 (apply, empty plan, change, destroy); baseline restored.
   knew the IPv4 one. It now sends `no ip address`, and removes the interface
   only when nothing is left on it.
 - `e2e_fake.sh` runs as three parallel parts.
-- **Not done yet: the tofu cycle and import on the real switch.** So far the
-  resource itself has only run against the fake.
+- Live tofu cycle on VLAN 2000: create, empty plan with another spelling in
+  the config, import plan of the whole switch (78 to import, nothing to
+  change), addresses added by hand (global, EUI-64, link-local) shown and
+  removed, another address in the same subnet, IPv4 address removed with the
+  IPv6 one staying, destroy. Running-config equal to the baseline; nothing
+  saved. The guard for a session over IPv6 has only unit tests: the switch has
+  no IPv6 address to connect to yet.
