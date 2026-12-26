@@ -1,18 +1,36 @@
 #!/usr/bin/env bash
 # End-to-end run of examples/fake with a real tofu binary against the fake
 # switch seeded with the saved config of the real one. Touches no hardware.
+# Runs its three parts side by side, each against its own fake switch;
+# `e2e_fake.sh 1`, `2` or `3` runs one of them.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 work=$(mktemp -d)
+part=${1:-}
+if [ -z "$part" ]; then
+  trap 'rm -rf "$work"' EXIT
+  "$0" 1 > "$work/1.log" 2>&1 & one=$!
+  "$0" 2 > "$work/2.log" 2>&1 & two=$!
+  "$0" 3 > "$work/3.log" 2>&1 & three=$!
+  rc=0
+  wait $one || rc=1
+  wait $two || rc=1
+  wait $three || rc=1
+  cat "$work/1.log" "$work/2.log" "$work/3.log"
+  [ $rc = 0 ] || echo "FAIL: see above"
+  exit $rc
+fi
+fake=
 trap 'kill $fake 2>/dev/null || true; rm -rf "$work"' EXIT
 
-go build -o terraform-provider-fs3900 .
+mkdir "$work/bin"
+go build -o "$work/bin/terraform-provider-fs3900" .
 go build -o "$work/fakeswitch" ./libfs3900/cmd/fakeswitch
 go build -o "$work/fs3900cli" ./libfs3900/cmd/fs3900cli
 go build -o "$work/fs3900hcl" ./cmd/fs3900hcl
 cp examples/fake/main.tf "$work/"
-printf 'provider_installation {\n  dev_overrides { "0xNF/fs3900" = "%s" }\n  direct {}\n}\n' "$PWD" > "$work/dev.tfrc"
+printf 'provider_installation {\n  dev_overrides { "0xNF/fs3900" = "%s" }\n  direct {}\n}\n' "$work/bin" > "$work/dev.tfrc"
 
 "$work/fakeswitch" -listen 127.0.0.1:0 -pager 24 \
   -config "${FS3900_SEED_CONFIG:-libfs3900/cli/testdata/startup.cfg}" > "$work/fake.log" &
@@ -33,6 +51,7 @@ tofu apply -auto-approve | tail -n 8
 step "second plan is empty"
 expect_plan 0
 
+if [ "$part" = 1 ]; then
 step "update: rename VLAN, change trunk set"
 tofu apply -auto-approve -var scratch_name=Renamed -var 'trunk_vlans=[1016,1033]' | grep -E '^(Apply|  [~+-])|will be|must be' || true
 expect_plan 0 -var scratch_name=Renamed -var 'trunk_vlans=[1016,1033]'
@@ -83,6 +102,11 @@ done
 tofu apply -auto-approve | grep -E '^Apply'
 "$work/fs3900cli" show running-config | grep -q '^spanning-tree mode' && { echo "FAIL: still not RSTP"; exit 1; }
 
+echo "OK (part 1)"
+exit
+fi
+
+if [ "$part" = 2 ]; then
 step "IGMP snooping per VLAN: change a number; the switch-wide querier stays off"
 "$work/fs3900cli" show running-config | grep 'igmp'
 tofu apply -auto-approve -var igmp_query_interval=125 | grep -E '^Apply'
@@ -108,6 +132,10 @@ expect_plan 0 -var cpu_high=60 -var cpu_low=40 -var rmon_rising=200
 "$work/fs3900cli" show running-config | grep -q '^cpu guard high-watermark 60' || { echo "FAIL: watermark not changed"; exit 1; }
 "$work/fs3900cli" show running-config | grep -q 'rising-threshold 200 5 ' || { echo "FAIL: alarm not changed"; exit 1; }
 tofu apply -auto-approve | grep -E '^Apply'
+
+echo "OK (part 2)"
+exit
+fi
 
 step "QoS maps: entries moved to another value, table and queue map back to their defaults"
 "$work/fs3900cli" show running-config | grep -E 'qos map'
@@ -213,6 +241,7 @@ tofu destroy -auto-approve -var scratch_name=Renamed -var attach=false -var 'tru
 kill -INT $fake; wait $fake 2>/dev/null || true
 step "fake switch afterwards"
 grep -E '^ VLAN 2000|^Startup' "$work/fake.log" && { echo "FAIL: VLAN 2000 still present"; exit 1; }
+grep -E '^ ipv6 (enable|address|nd)|^interface vlan 2000' "$work/fake.log" && { echo "FAIL: VLAN interface not removed on destroy"; exit 1; }
 grep -E '^sntp poll|capabilities symmetric' "$work/fake.log" && { echo "FAIL: config lines not removed on destroy"; exit 1; }
 awk '/^interface ethernet 1\/(5|6|7|8)$/,/^!/' "$work/fake.log"
-echo "OK"
+echo "OK (part 3)"

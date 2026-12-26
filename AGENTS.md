@@ -162,6 +162,7 @@ management access.
 | resource | `fs3900_static_mac` | One permanent static MAC table entry |
 | resource | `fs3900_mirror_session` | Port mirroring session: source ports, direction, destination |
 | resource | `fs3900_vlan_interface` | The switch's IPv4 address in a VLAN (`interface vlan N`) |
+| resource | `fs3900_vlan_interface_ipv6` | The switch's IPv6 addresses in a VLAN as one set, IPv6 and router advertisements on/off |
 | resource | `fs3900_static_route` | One `ip route` |
 | resource | `fs3900_acl` | IP (standard or extended), MAC or ARP access list and its ordered rules |
 | resource | `fs3900_user` | Local login account: name, privilege, password as the stored hash |
@@ -210,6 +211,11 @@ removing the default route. `fs3900_user` likewise refuses to change or
 delete the account the provider logs in as. All can still be imported and
 read. The guards were run against the real switch on 2026-12-17 with the
 operator at the console: each refused, and nothing was sent.
+
+`fs3900_vlan_interface_ipv6` refuses likewise when the session runs over an
+IPv6 address it would remove. The IPv4 and IPv6 resources share
+`interface vlan N`: each removes only its own lines on destroy, and the last
+one takes the empty interface along.
 
 `fs3900_user` takes the password as the 32-digit hash the switch prints
 (`username X password 7 <hash>`), which reads back exactly; there is no
@@ -271,7 +277,8 @@ examples/resources/, examples/data-sources/, examples/provider/
                             one example per docs page, with its import block
 examples/dev.tfrc.example   template of the dev override that makes tofu use the local build
 e2e_fake.sh                 tofu apply/update/error/destroy against the fake
-e2e_snmp.sh                 the same for examples/fake-snmp; the two can run side by side
+e2e_snmp.sh                 the same for examples/fake-snmp
+e2e_ipv6.sh                 the same for fs3900_vlan_interface_ipv6; all three can run side by side
 .goreleaser.yml             release build of the provider (zips, checksums, signature)
 terraform-registry-manifest.json   tells registries the plugin protocol version (6)
 .github/workflows/test.yml  vet, unit tests, tagged-library build, e2e against the fake
@@ -366,7 +373,7 @@ TF_CLI_CONFIG_FILE=$PWD/examples/dev.tfrc tofu -chdir=examples/basic plan
 ```
 
 End-to-end against the fake, seeded with the real saved config:
-`./e2e_fake.sh` and `./e2e_snmp.sh`. To poke at it by hand, run
+`./e2e_fake.sh` (three parts, run in parallel), `./e2e_snmp.sh` and `./e2e_ipv6.sh`. To poke at it by hand, run
 `go run ./libfs3900/cmd/fakeswitch -config ../hardware/fs3900_24T4S/startup1.cfg` and
 export the `FS3900_*` variables it prints.
 
@@ -759,6 +766,23 @@ Behaviours of this switch the provider is built around:
   <addr> <mask>` under it sets the address, `no interface vlan N` removes
   both. Routes are `ip route <dest> <mask> <gateway>`, removed with `no` and
   the same line. Seen on scratch VLAN 2000 with 192.0.2.0/24 only.
+- **IPv6 on a VLAN interface** (by hand on scratch VLAN 2000 without ports,
+  2026-12-26). `ipv6 enable` and `ipv6 address <addr>/<len>` are separate
+  lines. An address turns IPv6 on without the first; `no ipv6 enable` then
+  answers `Failed to disable IPv6 processing because there is an explicit
+  IPv6 address.`, and removing the last address leaves `ipv6 enable` in
+  place if it was there. Prefix lengths 64, 76 and 128 were accepted.
+  Addresses are printed shortened and in lower case, sorted. **One address
+  per subnet**: `Failed to add IPv6 address. Overlapped with existing
+  address.`, so a change within a subnet removes first. Removal needs the
+  prefix length; a missing address answers `Failed to delete IPv6 address.`
+  `ipv6 address fe80::1 link-local` is printed as typed; `2001:db8:0:2::1/64
+  eui-64` is printed as `2001:db8:0:2::/64 eui-64` (its `no` form was not
+  run). The link-local address the switch makes itself is not printed.
+  `no ip address` leaves the IPv6 lines, `no interface vlan N` removes all.
+  **`ipv6 nd ra suppress` is off by default** and printed when on, so the
+  switch may send router advertisements once IPv6 is on; none was observed
+  either way.
 - **Off by default, printed when on:** `loopback-detect enable` (global and
   per port), `ip igmp snooping`, `dhcp snooping`, `port security`.
   Loopback detection timers default to 10 s (packet) and 60 s (recovery).
@@ -862,6 +886,7 @@ seen doing their job:
   bindings, ARP inspection, IP and IPv6 source guard and their bindings,
   voice VLAN, port security, storm control, rate limits, and all per-port
   QoS (trust mode, priority, queues, mapping tables).
+- No port in the VLAN: IPv6 on a VLAN interface, router advertisements.
 - No multicast flowed: IGMP snooping per-VLAN options, MLD snooping.
 - No trigger occurred: DoS protection (no such packet arrived), CPU guard
   and the utilization alarms (the CPU stayed idle), RMON (no alarm fired,

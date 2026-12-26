@@ -63,6 +63,7 @@ Status:
 | Static MAC table entries | `fs3900_static_mac` | |
 | Port mirroring | `fs3900_mirror_session` | |
 | Switch IPv4 address in a VLAN | `fs3900_vlan_interface` | |
+| Switch IPv6 addresses in a VLAN | `fs3900_vlan_interface_ipv6` | Config only |
 | Static routes | `fs3900_static_route` | |
 | Local login accounts (password as the stored hash) | `fs3900_user` | |
 | Allowed client ranges for web UI, SNMP, Telnet (IPv4) | `fs3900_management_filter` | |

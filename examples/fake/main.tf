@@ -519,6 +519,13 @@ resource "fs3900_vlan_interface" "scratch" {
   netmask    = "255.255.255.0"
 }
 
+resource "fs3900_vlan_interface_ipv6" "scratch" {
+  vlan_id               = fs3900_vlan.scratch.vlan_id
+  enabled               = true
+  addresses             = ["2001:DB8:0:00FF:640:1000:AC1E:4/76"]
+  router_advertisements = false
+}
+
 resource "fs3900_static_route" "lab" {
   destination = "198.51.100.0"
   netmask     = "255.255.255.0"

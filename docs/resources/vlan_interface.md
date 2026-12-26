@@ -2,12 +2,12 @@
 page_title: "fs3900_vlan_interface Resource - fs3900"
 subcategory: "Layer 3"
 description: |-
-  The switch's own IPv4 address in a VLAN (interface vlan N). The address this provider is connected to can be imported and read, but not changed or removed here. Import with the VLAN id.
+  The switch's own IPv4 address in a VLAN (interface vlan N). The address this provider is connected to can be imported and read, but not changed or removed here. IPv6 addresses are fs3900_vlan_interface_ipv6. Destroying the resource removes the address, and the VLAN interface if nothing else is set on it. Import with the VLAN id.
 ---
 
 # fs3900_vlan_interface (Resource)
 
-The switch's own IPv4 address in a VLAN (`interface vlan N`). The address this provider is connected to can be imported and read, but not changed or removed here. Import with the VLAN id.
+The switch's own IPv4 address in a VLAN (`interface vlan N`). The address this provider is connected to can be imported and read, but not changed or removed here. IPv6 addresses are `fs3900_vlan_interface_ipv6`. Destroying the resource removes the address, and the VLAN interface if nothing else is set on it. Import with the VLAN id.
 
 ## Example Usage
 

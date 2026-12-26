@@ -209,6 +209,7 @@ func (r *vlanInterfaceResource) Schema(_ context.Context, _ resource.SchemaReque
 	resp.Schema = schema.Schema{
 		Description: "The switch's own IPv4 address in a VLAN (`interface vlan N`). " +
 			"The address this provider is connected to can be imported and read, but not changed or removed here. " +
+			"IPv6 addresses are `fs3900_vlan_interface_ipv6`. Destroying the resource removes the address, and the VLAN interface if nothing else is set on it. " +
 			"Import with the VLAN id.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -373,14 +374,15 @@ func (r *vlanInterfaceResource) Delete(ctx context.Context, req resource.DeleteR
 	if !r.guard(ctx, addr, &resp.Diagnostics) {
 		return
 	}
-	// VLAN 1's interface is always there; only its address can go.
-	cmds, contexts := []string{fmt.Sprintf("no interface vlan %d", vlan)}, []string(nil)
-	if vlan == 1 {
-		cmds, contexts = []string{"no ip address"}, []string{"interface vlan 1"}
+	// Only the address: `no interface vlan N` would take the IPv6 addresses
+	// along, which are not this resource's, and may carry the session.
+	if addr != "" {
+		if err := r.client.Configure(ctx, []string{sviContext(vlan)}, []string{"no ip address"}); err != nil {
+			resp.Diagnostics.AddError("Cannot remove the address", err.Error())
+			return
+		}
 	}
-	if err := r.client.Configure(ctx, contexts, cmds); err != nil {
-		resp.Diagnostics.AddError("Cannot delete VLAN interface", err.Error())
-	}
+	removeEmptyVLANInterface(ctx, r.client, vlan, &resp.Diagnostics)
 }
 
 func (r *vlanInterfaceResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

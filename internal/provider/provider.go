@@ -252,6 +252,7 @@ func (p *fs3900Provider) Resources(context.Context) []func() resource.Resource {
 		newStaticRouteResource,
 		newACLResource,
 		newVLANInterfaceResource,
+		newVLANInterfaceIPv6Resource,
 		newUserResource,
 		newSNMPTrapTargetResource,
 		newLLDPResource,

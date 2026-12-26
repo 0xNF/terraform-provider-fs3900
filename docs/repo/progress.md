@@ -586,3 +586,18 @@ VLANs 2000-2002 (apply, empty plan, change, destroy); baseline restored.
   drift made by hand noticed and undone, import; login keys listed. Every
   second plan was empty, and the running-config equals the baseline. Nothing
   was saved to startup-config.
+
+## 2026-12-26: IPv6 addresses on a VLAN interface
+
+- Requested by the deployment. Two probes by hand on scratch VLAN 2000, without
+  ports, on the real switch; findings in `AGENTS.md`. Running-config equal to
+  the baseline after each; nothing saved.
+- New: `fs3900_vlan_interface_ipv6`, `e2e_ipv6.sh`. The provider reads the
+  lines itself, so no library release is needed; the fake learned them.
+- Fixed on the way: destroying `fs3900_vlan_interface` sent `no interface
+  vlan N`, which removes the VLAN's IPv6 addresses too, and its guard only
+  knew the IPv4 one. It now sends `no ip address`, and removes the interface
+  only when nothing is left on it.
+- `e2e_fake.sh` runs as three parallel parts.
+- **Not done yet: the tofu cycle and import on the real switch.** So far the
+  resource itself has only run against the fake.

@@ -64,3 +64,4 @@ jobs:
           tofu_wrapper: false
       - run: ./e2e_fake.sh
       - run: ./e2e_snmp.sh
+      - run: ./e2e_ipv6.sh

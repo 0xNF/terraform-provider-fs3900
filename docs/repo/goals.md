@@ -96,6 +96,9 @@ community was dropped: the full set covers it.
 Writing login keys is left out: the switch fetches them from a TFTP or FTP server, and a
 mistake can lock out the provider's own account.
 
+In progress 2026-12-26: `fs3900_vlan_interface_ipv6`, requested by the same
+deployment. Built and checked against the fake; the live tofu cycle is open.
+
 Future work, as listed by the user on 2026-12-16. Done since (2026-12-17):
 MLD, Voice VLAN, DAI, Source Guard (IPv4/IPv6), DoS Protection, CPU Guard,
 CoS/QoS (without class and policy maps), RMON.

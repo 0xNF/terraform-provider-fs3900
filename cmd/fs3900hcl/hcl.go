@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/0xNF/terraform-provider-fs3900/internal/provider"
 	"github.com/0xNF/terraform-provider-fs3900/libfs3900/cli"
 )
 
@@ -138,7 +139,31 @@ func generateHCL(rc *cli.RunningConfig) string {
 	for _, key := range rc.InterfaceNames() {
 		id, ok := strings.CutPrefix(key, "vlan ")
 		ifc := rc.Interfaces[key]
-		if !ok || ifc.IPAddress == "" {
+		if !ok {
+			continue
+		}
+		if s := provider.ParseIPv6Settings(rc.LinesIn("interface " + key)); s.Enabled || s.SuppressRA || len(s.Addresses) > 0 {
+			w("import {\n  to = fs3900_vlan_interface_ipv6.vlan_%s\n  id = %q\n}", id, id)
+			w("resource \"fs3900_vlan_interface_ipv6\" \"vlan_%s\" {", id)
+			w("  vlan_id = %s", id)
+			if s.Enabled {
+				w("  enabled = true")
+			}
+			if s.SuppressRA {
+				w("  router_advertisements = false")
+			}
+			addrs := []string{}
+			for _, a := range s.Addresses {
+				if strings.Contains(a, " ") {
+					w("  # not supported, would be removed: %s", a)
+				} else {
+					addrs = append(addrs, strconv.Quote(a))
+				}
+			}
+			w("  addresses = [%s]", strings.Join(addrs, ", "))
+			w("}\n")
+		}
+		if ifc.IPAddress == "" {
 			continue
 		}
 		w("import {\n  to = fs3900_vlan_interface.vlan_%s\n  id = %q\n}", id, id)
